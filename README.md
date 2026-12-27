@@ -34,6 +34,8 @@ To tune the antenna, you need an instrument that measures SWR, such as an antenn
 | Antenna | Signal | Gain | Work |
 | --- | --- | --- | --- |
 | Dipole | To both sides of the wire | 2 dBi | Easy |
+| Ground plane | The same in all directions | 1 to 2 dBi | Easy |
+| Sleeve dipole | The same in all directions | 2 dBi | Medium |
 | J-pole | The same in all directions | 2 dBi | Medium |
 | Franklin collinear | The same in all directions, stronger to the horizon | 3.5 to 5 dBi | Hard |
 | Moxon rectangle | To one side, very weak to the back | 6 dBi | Medium |
