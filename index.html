@@ -261,6 +261,7 @@ body {
 .part-foam { fill: color-mix(in srgb, var(--color-warning-text) 25%, var(--color-surface)); }
 .part-air { fill: var(--color-surface); }
 .part-coax { fill: var(--color-text-muted); }
+.part-plug { fill: var(--color-border); stroke: var(--color-border-strong); }
 .part-braid { fill: var(--color-border-strong); }
 .part-cable { fill: none; stroke: var(--color-text-muted); stroke-width: 5; }
 
@@ -722,6 +723,21 @@ body {
   text-align: center;
 }
 
+/* Drawings of the difficult build steps, next to each other when there is room */
+.drawings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+  align-items: end;
+  margin-block-end: var(--space-4);
+}
+
+.drawings .drawing__svg {
+  max-block-size: 32rem;
+}
+
+.svg-wire { fill: none; stroke: var(--color-antenna); stroke-width: 2.5; stroke-linejoin: round; }
+.svg-cord { fill: none; stroke: var(--color-text); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .svg-ant { fill: none; stroke: var(--color-antenna); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 .svg-coax { fill: none; stroke: var(--color-text-muted); stroke-width: 3; stroke-linejoin: round; }
 .svg-lead { stroke: var(--color-text-muted); stroke-width: 1.5; }
@@ -765,12 +781,14 @@ body {
 }
 
 @media (forced-colors: active) {
-  .svg-ant, .svg-coax, .svg-lead, .svg-dim, .svg-mast, .svg-frame, .svg-rope, .svg-choke, .svg-insulator { stroke: CanvasText; }
+  .part-coax, .part-braid { fill: CanvasText; }
+  .part-air, .part-foam, .part-plug { fill: Canvas; stroke: CanvasText; }
+  .part-metal, .part-cable, .svg-wire, .svg-cord, .svg-ant, .svg-coax, .svg-lead, .svg-dim, .svg-mast, .svg-frame, .svg-rope, .svg-choke, .svg-insulator { stroke: CanvasText; }
   .drawing__svg text, .svg-tap, .svg-mast-dot { fill: CanvasText; }
   .mount-sheet, .mount-dim { stroke: CanvasText; }
   .mount-sheet, .mount-mark { fill: Canvas; }
   .mount-mark { stroke: CanvasText; }
-  .mount-cond, .mount-holder, .mount__svg text { fill: CanvasText; }
+  .mount-cond, .mount-holder, .mount__svg text, .parts__svg text { fill: CanvasText; }
   .mount__option:has(.mount__radio:checked) { border-color: Highlight; }
 }
 
@@ -778,6 +796,7 @@ body {
   :root { color-scheme: light; }
   .inputs, .tune-helper, .page__intro, .jump, .output__print { display: none; }
   .page { max-inline-size: none; padding: 0; }
+  .drawings .drawing__svg { max-block-size: 22rem; }   /* smaller, so that they fit more often on the rest of a page */
   .drawing, .table tr, .block__list li { break-inside: avoid; }   /* a long table can go on to the next page, between two rows */
   .output__title, .block__title, .block__subtitle, .block__title + .block__note { break-after: avoid; }
 }
@@ -1130,13 +1149,14 @@ body {
  * }} DesignInput  d = diameter used in the formulas (for a flat conductor: the equivalent diameter); flat = the flat conductor with its real thickness, null for all other kinds; isOnEdge = only for a strip in free air: its wide faces are at a right angle to the plane of the antenna; width = real width across the conductor, with its insulation (mm); insulation = null: bare or enamelled; support = the sheet that the conductor lies on (null = free air); feed = Franklin feed, radials only in free air; coax = only for a CoCo, whose d is the braid and whose insulation is the jacket, and for a sleeve dipole, whose d is the top element; sleeve = only for a sleeve dipole; isCoaxTop = its top element is the centre wire of the coax itself: d is this wire, and insulation is the inner insulation of the coax; parts = parts of a CoCo, with its two end parts; hasMatchStub = a CoCo with a matching stub
  * @typedef {{key: string, name: string, mm: number, note: string}} Dim  a size of the finished antenna
  * @typedef {{piece: string, qty: number, cut: string, why: string}} Cut  a piece to cut; cut = length text
- * @typedef {{kind: 'coil'|'coil-cap'|'sleeve', title: string, why: string, materials: string[], steps: string[], tuning: string[], cuts: Cut[]}} Choke
+ * @typedef {{kind: 'coil'|'coil-cap'|'sleeve', title: string, why: string, materials: string[], steps: string[], tuning: string[], cuts: Cut[], drawings?: Drawing[]}} Choke
+ * @typedef {{svg: string, caption: string}} Drawing  a drawing of a difficult build step, above the list of steps
  * @typedef {{what: string, why: string}} Choice
  * @typedef {{part: string, lengthMm: number, scale: number, lengthen: string, note: string}} Tune  note: added to every helper answer
  * @typedef {{
  *   title: string, summary: string, warnings: string[], choices: Choice[], performance: string[],
  *   dims: Dim[], cuts: Cut[], svg: string, materials: string[], tools: string[], steps: string[],
- *   choke: Choke | null, tuning: string[], tune: Tune | null, match?: Match
+ *   choke: Choke | null, tuning: string[], tune: Tune | null, match?: Match, drawings?: Drawing[]
  * }} Design  tune = null: the antenna is not cut to tune it, and match gives the matching helper; choke = null: a choke does not help on this antenna, and the page has no choke section
  */
 
@@ -2584,6 +2604,31 @@ const SLEEVE_AT_FEED = {
   braid: '',
 };
 
+/**
+ * The finished sleeve balun, cut open along the coax. px: not to scale.
+ * @param {number} len length of the foil, mm @param {boolean} isOnCable true = in the middle of a cable, with a bare ring for the measurement; false = at the open end of the coax @returns {string}
+ */
+function svgBalun(len, isOnCable) {
+  const w = 460, h = 400, x = 170, yPipe = 66, yFoil = 92, yFoilEnd = 268, yPipeEnd = 294, yRing = 302, yRingEnd = 336, labelX = 262;
+  const both = (/** @type {string} */ cls, /** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ y1, /** @type {number} */ y2) =>
+    `<rect class="${cls}" x="${x - to}" y="${y1}" width="${to - from}" height="${y2 - y1}"/><rect class="${cls}" x="${x + from}" y="${y1}" width="${to - from}" height="${y2 - y1}"/>`;
+  /** @param {number} px end of the short line, on the part @param {number} py @param {number} y of the text @param {string[]} lines @returns {string} */
+  const label = (px, py, y, lines) => ln(px, py, labelX - 5, y - 4, 'svg-lead') + lines.map((line, i) => tx(labelX, y + i * 16, line, 'start')).join('');
+  let s = svgOpen(w, h, 'Drawing of the sleeve balun, cut open along the coax');
+  const yTop = isOnCable ? 8 : 40;
+  s += `<rect class="part-coax" x="${x - 11}" y="${yTop}" width="22" height="${h - 8 - yTop}"/><rect class="part-braid" x="${x - 11}" y="${yRing}" width="22" height="${yRingEnd - yRing}"/>`;
+  if (isOnCable) s += `<rect class="part-braid" x="${x - 11}" y="48" width="22" height="10"/>` + label(x + 11, 53, 44, ['Bare ring, 5 mm: only to measure']) + label(x + 11, 16, 16, ['Coax to the antenna']);
+  else s += ln(x - 5, yTop, x - 22, 12, 'svg-lead') + ln(x + 5, yTop, x + 22, 12, 'svg-lead') + label(x + 20, 15, 20, ['Coax opens here: feed point']);
+  s += both('mount-sheet', 28, 36, yPipe, yPipeEnd) + both('mount-cond', 36, 41, yFoil, yFoilEnd);
+  for (let i = 0; i < 4; i++) s += ln(x - 13, yRing + 6 + i * 7, x + 13, yRing + 4 + i * 7, 'svg-wire');
+  s += `<path class="svg-wire" d="M ${x + 13} ${yRing + 4} H ${x + 50} V ${yFoilEnd - 4} H ${x + 41}"/>` + dot(x + 41, yFoilEnd - 4, 'svg-tap');
+  s += label(x + 41, yFoil + 2, 92, ['Open top edge: cut here to tune']) + label(x + 41, 132, 136, ['Copper foil']) + label(x + 33, 164, 164, ['PVC conduit']) + label(x + 20, 192, 192, ['Air']) + label(x + 11, 220, 220, ['Coax with its jacket']);
+  s += label(x + 43, yFoilEnd - 4, 262, ['Wire soldered to the foil']) + label(x + 13, yRing + 18, 314, ['Bare braid, 15 mm: 4 turns of', 'bare copper wire, soldered']);
+  s += tx(labelX, h - 14, 'Coax to the radio', 'start') + ln(x + 11, h - 18, labelX - 5, h - 18, 'svg-lead');
+  s += dimV(112, yFoil, yFoilEnd, `Foil ${sv(len)}`, 'rot') + dimV(72, yPipe, yPipeEnd, `Conduit ${sv(len + 20)}`, 'rot');
+  return `${s}</svg>`;
+}
+
 /** Quarter-wave sleeve (bazooka) of copper foil on PVC conduit. @param {number} f @param {{start: number, place: string, braid: string}} [at] where it goes on the coax; start = first length of the foil, as a part of a quarter wave; braid = how to reach the braid for the measurement, when it is not at an open end @returns {Choke} */
 function sleeveChoke(f, at = SLEEVE_AT_FEED) {
   const len = (299792.458 / f / 4) * at.start;
@@ -2624,6 +2669,7 @@ function sleeveChoke(f, at = SLEEVE_AT_FEED) {
       { piece: 'Copper foil', qty: 1, cut: `${mmShort(len)} × 70 mm`, why: `A quarter wave × ${Number(at.start.toFixed(3))}: longer than the usual final length (${usual}), so you only cut while you tune. 70 mm goes once around a 20 mm conduit with 5 mm overlap (85 mm for 25 mm conduit).` },
       { piece: 'Bare copper wire (1.5 mm²)', qty: 1, cut: '300 mm', why: 'Connects the coax braid to the bottom of the foil.' },
     ],
+    drawings: [{ svg: svgBalun(len, at.braid !== ''), caption: 'The finished sleeve balun, cut open, before the tuning. Not to scale, in mm.' }],
   };
 }
 
@@ -5812,7 +5858,7 @@ const SLEEVE_SPACER = 30;                           // mm between the spacers in
 const SLEEVE_FOIL_F = 300;                          // MHz: from here copper pipe (more exact edges than foil), RG-316, and its own centre wire as the top element
 const ER_CONDUIT = { er: 3, tanD: 0.015 };          // PVC, as in SUPPORTS
 const ER_FOAM_SHEET = { er: 1.04, tanD: 0.0003 };   // PE packing foam, 25 to 35 kg/m³: about 3 to 4 % PE in air (mixing formula of Looyenga: 1.03 to 1.04)
-const RING_AT_FOIL = 'At the top edge of the foil, remove a 5 mm ring of the coax jacket. Do not cut the braid. Hold the ground of the analyser on this bare braid.';
+const RING_AT_FOIL = 'Just above the top end of the conduit, remove a 5 mm ring of the coax jacket. Do not cut the braid. Hold the ground of the analyser on this bare braid.';
 
 /** The usual coax in a sleeve dipole, an id of COAX_CABLES. From UHF the thin RG-316: its insulation does not melt at the small solder joints. @param {number} f MHz @returns {string} */
 function defaultSleeveCoax(f) { return f < SLEEVE_FOIL_F ? 'rg58cu' : 'rg316'; }
@@ -5891,6 +5937,86 @@ function svgSleeve(v) {
   s += tx(x - half - 10, yDisc + 70, 'Sleeve', 'end') + tx(x - half - 10, yOpen + 4, 'Open end', 'end');
   s += tx(x + 14, yBalun + 34, 'Sleeve balun', 'start') + tx(x + 14, yPlug + 4, 'Antenna connector', 'start');
   s += tx(x - 14, h - 12, 'Coax to the radio', 'end');
+  return `${s}</svg>`;
+}
+
+/**
+ * The end of the coax before it goes in the sleeve. px: not to scale. All lengths in mm.
+ * @param {{fold: number, strip: number, gap: number, tip: number}} v strip = jacket removed; gap = bare inner insulation, tip = bare centre conductor: both 0 when the centre wire is the top element
+ * @returns {string}
+ */
+function svgCoaxEnd({ fold, strip, gap, tip }) {
+  const w = 460, h = 330, x = 170, top = 24, yInsulation = tip > 0 ? 84 : top, yBraid = 154, yJacket = 212, labelX = 230;
+  const label = (/** @type {number} */ px, /** @type {number} */ y, /** @type {string[]} */ lines) => ln(px, y, labelX - 5, y, 'svg-lead') + lines.map((line, i) => tx(labelX, y + 4 + i * 16, line, 'start')).join('');
+  let s = svgOpen(w, h, 'Drawing of the prepared end of the coax');
+  s += `<rect class="part-coax" x="${x - 20}" y="${yJacket}" width="40" height="${h - yJacket - 8}"/><rect class="part-braid" x="${x - 15}" y="${yBraid}" width="30" height="${yJacket - yBraid}"/>`;
+  s += `<rect class="svg-insulator" x="${x - 9}" y="${yInsulation}" width="18" height="${yBraid - yInsulation}"/><rect class="mount-cond" x="${x - 3}" y="${tip > 0 ? top : top - 6}" width="6" height="${tip > 0 ? yInsulation - top : 6}"/>`;
+  s += tip > 0
+    ? label(x + 3, 52, [`Centre conductor, bare: ${mmShort(tip)}`]) + label(x + 9, 118, [`Inner insulation: ${mmShort(gap)}`])
+    : label(x + 9, 76, ['Top element: the centre wire,', 'with its inner insulation']);
+  s += label(x + 15, 180, [`Braid: ${mmShort(fold)}`, 'You fold it out on the disc']) + label(x + 20, 270, ['Jacket']);
+  s += dimV(116, top, yBraid, `No braid ${sv(strip - fold)}`, 'rot') + dimV(76, top, yJacket, `No jacket ${sv(strip)}`, 'rot');
+  return `${s}</svg>`;
+}
+
+/**
+ * The finished joint at the top of the sleeve, cut open. px: not to scale. All lengths in mm.
+ * @param {{G: number, grip: number, window: number, plugs: 0 | 1 | 2, isLug: boolean, isThin: boolean, sleeve: Sleeve}} v plugs = 0: no joint tube, the top element is the centre wire of the coax; isLug = the coax goes on a solder lug, else on the end of the top element; isThin = the top element is a wire
+ * @returns {string}
+ */
+function svgSleeveJoint({ G, grip, window, plugs, isLug, isThin, sleeve }) {
+  const w = 460, h = 520, x = 170, yDisc = 330, yEnd = 280, yCut = h - 10, labelX = 262;   // yEnd = inner end of the top element
+  const isTape = sleeve.build === 'tape', isPipe = sleeve.build === 'pipe';
+  const TUBE = 90;   // px of the joint tube on each side of the gap
+  const rect = (/** @type {string} */ cls, /** @type {number} */ x1, /** @type {number} */ x2, /** @type {number} */ y1, /** @type {number} */ y2) => `<rect class="${cls}" x="${x + x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}"/>`;
+  const both = (/** @type {string} */ cls, /** @type {number} */ from, /** @type {number} */ to, /** @type {number} */ y1, /** @type {number} */ y2) => rect(cls, -to, -from, y1, y2) + rect(cls, from, to, y1, y2);
+  /** @param {number} px end of the short line, on the part, from the centre line @param {number} py @param {number} y of the text @param {string[]} lines @returns {string} */
+  const label = (px, py, y, lines) => ln(x + px, py, labelX - 5, y - 4, 'svg-lead') + lines.map((line, i) => tx(labelX, y + i * 16, line, 'start')).join('');
+  let s = svgOpen(w, h, 'Drawing of the joint at the top of the sleeve, cut open');
+
+  // The sleeve and what is in it
+  if (isTape && sleeve.isFoam) s += both('part-foam', 11, 40, yDisc + 4, yCut);
+  else if (isTape) s += both('part-foam', 11, 40, yDisc + 6, yDisc + 18) + both('part-foam', 11, 40, yCut - 40, yCut - 28);
+  else s += (isPipe ? '' : both('mount-sheet', 33, 40, yDisc + 4, yCut)) + both('part-foam', 11, isPipe ? 37 : 33, 446, 466);
+  s += both('mount-cond', isPipe ? 37 : 40, 44, yDisc, yCut);
+  // Coax, disc, and the braid that is folded out on it
+  s += rect('part-coax', -11, 11, yDisc + (isTape ? 4 : 12), yCut) + (isTape ? '' : rect('part-braid', -8, 8, yDisc, yDisc + 12));
+  s += both('mount-cond', 8, 44, yDisc, yDisc + 4) + rect('part-braid', -30, 30, yDisc - 5, yDisc) + (isTape ? rect('part-braid', -8, 8, yDisc, yDisc + 4) : '');
+
+  if (plugs === 0) {
+    const yTie = 70, cordX = 30, yHole = yDisc + 24;
+    s += `<path class="svg-insulator" d="M ${x - 34} ${yDisc - 5} Q ${x - 20} ${yDisc - 24} ${x} ${yDisc - 26} Q ${x + 20} ${yDisc - 24} ${x + 34} ${yDisc - 5} Z"/>`;
+    s += rect('svg-insulator', -6, 6, 14, yDisc - 5) + ln(x, 8, x, 14, 'svg-wire');
+    s += isTape   // the cord is tied on the coax, and goes out through two notches in the disc; else it goes through two holes in the sleeve
+      ? `<path class="svg-cord" d="M ${x + 11} ${yHole} L ${x + 38} ${yDisc} L ${x + cordX - 20} 200 V ${yTie - 30} M ${x - 11} ${yHole} L ${x - 38} ${yDisc} L ${x + cordX - 20} 200"/><path class="svg-cord" d="M ${x - 13} ${yHole} H ${x + 13}"/>`
+      : `<path class="svg-cord" d="M ${x - 50} ${yHole} H ${x + 50} L ${x + cordX - 20} 200 V ${yTie - 30} M ${x - 50} ${yHole} L ${x + cordX - 20} 200"/>`;
+    for (const y of [yTie, yTie + 80]) s += `<rect class="svg-insulator" x="${x - 9}" y="${y}" width="22" height="6"/>`;
+    s += label(6, 28, 32, ['Top element: the centre wire', 'with its inner insulation']) + label(13, yTie + 3, 82, ['Cable tie']) + label(11, 184, 188, ['Cord: it carries the weight']);
+    s += label(20, yDisc - 18, 274, ['Epoxy or silicone: no water', 'can go into the braid']);
+    s += label(30, yDisc - 3, 318, ['Braid, folded out and', 'soldered on the disc']) + label(44, yDisc + 2, 358, ['Copper disc, soldered all around']);
+    s += label(isTape ? 13 : 48, yHole, 384, isTape ? ['Cord, tied on the jacket. It goes', 'out through 2 notches in the disc'] : ['Cord, through 2 holes of 3 mm', 'in the sleeve']);
+  } else {
+    const half = isThin ? 5 : 14, yPlug = yEnd - 26;
+    const yTube = yEnd - TUBE, yTubeEnd = yDisc + TUBE;
+    s += rect('mount-cond', -half, half, 14, yEnd);
+    s += rect('mount-sheet', -54, -46, yTube, yTubeEnd) + rect('mount-sheet', 46, 54, yTube, yEnd - 20) + rect('mount-sheet', 46, 54, yDisc + 20, yTubeEnd);   // the window is on the right side
+    s += plugs === 2 ? both('part-plug', half, 46, yPlug - 14, yPlug) + both('part-plug', half, 46, yTube, yTube + 14) : both('part-plug', half, 46, yTube, yPlug);
+    s += rect('svg-insulator', -5, 5, yEnd + 2, yDisc - 5);
+    s += `<path class="svg-wire" d="M ${x} ${yEnd + 4} L ${x + half + 4} ${yEnd - 4} V ${yEnd - 18}"/>` + dot(x + half + 4, yEnd - 14, 'svg-tap');
+    const yCord = plugs === 2 ? (yTube + 14 + yPlug - 14) / 2 : yTube + 12, cordX = half + 8;
+    s += plugs === 2
+      ? `<path class="svg-cord" d="M ${x - 62} ${yCord} H ${x + 62} L ${x + cordX} 130 V 14 M ${x - 62} ${yCord} L ${x + cordX} 130"/>`
+      : `<path class="svg-cord" d="M ${x - 58} ${yCord} H ${x + 58} L ${x + cordX} 130 V 14 M ${x - 58} ${yCord} L ${x + cordX} 130"/>`;
+    s += label(half, 26, 30, ['Top element']) + label(cordX, 76, 80, ['Cord: it carries the weight']);
+    s += label(54, yTube + 5, 176, ['Joint tube, glued with epoxy']) + label(62, yCord, 206, plugs === 2 ? ['Cord, through 2 holes of 3 mm'] : ['Cord, tied on the joint tube']);
+    s += label(38, yPlug - 7, 234, [plugs === 2 ? '2 plugs, glued' : 'Plug, glued']) + label(half + 7, yEnd - 14, 262, isLug ? ['Centre conductor on the lug,', 'which is screwed on the element'] : ['Centre conductor, soldered on', 'the end of the element']);
+    s += label(50, yEnd + 22, 304, [`Window, ${mmShort(window)} long`]) + label(30, yDisc - 3, 332, ['Braid, folded out and', 'soldered on the disc']) + label(44, yDisc + 2, 372, ['Copper disc, soldered all around']);
+    s += dimV(92, yTube, yEnd, sv(grip), 'rot') + dimV(92, yEnd, yDisc, `G = ${sv(G)}`, 'rot') + dimV(92, yDisc, yTubeEnd, sv(grip), 'rot');
+  }
+  s += label(44, 424, 418, [isPipe ? 'Sleeve: copper pipe' : isTape ? 'Sleeve: copper tape' : 'Sleeve: copper tape or foil']);
+  if (sleeve.build === 'foil') s += label(36, 438, 441, ['PVC conduit']);
+  s += label(26, isTape && !sleeve.isFoam ? yCut - 34 : 458, 465, [!isTape ? 'Disc of soft foam' : sleeve.isFoam ? 'Soft foam' : 'Spacer']);
+  s += label(11, 486, 490, ['Coax, in the middle']);
   return `${s}</svg>`;
 }
 
@@ -6133,6 +6259,10 @@ function designSleeve(inp) {
     summary: summaryText(inp, 'Sleeve dipole', lambda),
     warnings, choices, performance, dims, cuts: [...cuts, ...choke.cuts],
     svg: svgSleeve({ A, B, G, K, L }),
+    drawings: [
+      { svg: svgCoaxEnd({ fold, strip, gap: G, tip: isCoaxTop ? 0 : tip }), caption: `Step ${steps.indexOf(coaxStep) + 1}: the end of the coax. Not to scale, in mm.` },
+      { svg: svgSleeveJoint({ G, grip, window, plugs: isCoaxTop ? 0 : hasTwoPlugs ? 2 : 1, isLug: isHollowTop, isThin: !isHollowTop, sleeve }), caption: 'The finished top joint, cut open. Not to scale, in mm.' },
+    ],
     materials, tools, steps, choke,
     tuning: [
       ...tuningIntro(f),
@@ -7459,6 +7589,12 @@ const MATCH_HELPER = `<div class="tune-helper">
         <p class="tune-helper__result" id="match-result" aria-live="polite"></p>
       </div>`;
 
+/** @param {Drawing[]} [drawings] @returns {string} */
+function buildDrawings(drawings = []) {
+  if (drawings.length === 0) return '';
+  return `<div class="drawings">${drawings.map((d) => `<figure class="drawing">${d.svg}<figcaption class="drawing__caption">${d.caption}</figcaption></figure>`).join('')}</div>`;
+}
+
 /** @param {Design} d @returns {string} */
 function renderDesign(d) {
   const warnings = d.warnings.length
@@ -7496,10 +7632,10 @@ function renderDesign(d) {
       <h4 class="block__subtitle">Materials</h4>${list(d.materials, 'ul')}
       <h4 class="block__subtitle">Tools</h4>${list(d.tools, 'ul')}
     </section>
-    <section id="part-steps"><h3 class="block__title" tabindex="-1">Build steps</h3>${list(d.steps, 'ol')}</section>
+    <section id="part-steps"><h3 class="block__title" tabindex="-1">Build steps</h3>${buildDrawings(d.drawings)}${list(d.steps, 'ol')}</section>
     ${d.choke ? `<section id="part-choke"><h3 class="block__title" tabindex="-1">${d.choke.title}</h3><p>${d.choke.why}</p>
       <h4 class="block__subtitle">Materials</h4>${list(d.choke.materials, 'ul')}
-      <h4 class="block__subtitle">Build</h4>${list(d.choke.steps, 'ol')}
+      <h4 class="block__subtitle">Build</h4>${buildDrawings(d.choke.drawings)}${list(d.choke.steps, 'ol')}
       <h4 class="block__subtitle">Tune the choke</h4>${list(d.choke.tuning, 'ol')}
     </section>` : ''}
     <section id="part-tuning"><h3 class="block__title" tabindex="-1">Tuning</h3>${list(d.tuning, 'ol')}

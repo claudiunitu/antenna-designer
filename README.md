@@ -38,6 +38,7 @@ To tune the antenna, you need an instrument that measures SWR, such as an antenn
 | Sleeve dipole | The same in all directions | 2 dBi | Medium |
 | J-pole | The same in all directions | 2 dBi | Medium |
 | Franklin collinear | The same in all directions, stronger to the horizon | 3.5 to 5 dBi | Hard |
+| Coaxial collinear (CoCo) | The same in all directions, much stronger to the horizon | 4 to 9 dBi | Hard |
 | Moxon rectangle | To one side, very weak to the back | 6 dBi | Medium |
 | Yagi, 2 elements | To one side | 6.3 dBi | Medium |
 | Yagi, 3 elements | To one side, strong | 7.4 dBi | Medium |
