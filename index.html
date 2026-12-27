@@ -781,8 +781,8 @@ body {
 }
 
 @media (forced-colors: active) {
-  .part-coax, .part-braid { fill: CanvasText; }
-  .part-air, .part-foam, .part-plug { fill: Canvas; stroke: CanvasText; }
+  .part-coax { fill: CanvasText; }
+  .part-braid, .part-air, .part-foam, .part-plug { fill: Canvas; stroke: CanvasText; }
   .part-metal, .part-cable, .svg-wire, .svg-cord, .svg-ant, .svg-coax, .svg-lead, .svg-dim, .svg-mast, .svg-frame, .svg-rope, .svg-choke, .svg-insulator { stroke: CanvasText; }
   .drawing__svg text, .svg-tap, .svg-mast-dot { fill: CanvasText; }
   .mount-sheet, .mount-dim { stroke: CanvasText; }
@@ -797,6 +797,9 @@ body {
   .inputs, .tune-helper, .page__intro, .jump, .output__print { display: none; }
   .page { max-inline-size: none; padding: 0; }
   .drawings .drawing__svg { max-block-size: 22rem; }   /* smaller, so that they fit more often on the rest of a page */
+  .words { display: block; columns: 2; column-gap: var(--space-4); }
+  .words__term { break-after: avoid; }
+  .words__meaning { break-inside: avoid; }
   .drawing, .table tr, .block__list li { break-inside: avoid; }   /* a long table can go on to the next page, between two rows */
   .output__title, .block__title, .block__subtitle, .block__title + .block__note { break-after: avoid; }
 }
@@ -934,7 +937,7 @@ body {
         <div class="field" data-sleeve hidden>
           <label class="field__label" for="sleeve-build">What is the sleeve made of?</label>
           <select class="field__control" id="sleeve-build" aria-describedby="sleeve-build-hint">
-            <option value="foil" selected>Copper tape on a PVC pipe</option>
+            <option value="foil" selected>Copper tape on a PVC pipe (conduit)</option>
             <option value="tape">Copper tape, no PVC pipe</option>
             <option value="pipe">Copper water pipe</option>
           </select>
@@ -1304,6 +1307,9 @@ function mmShort(mm) { return `${sv(mm)} mm`; }
 
 /** @param {number} f @returns {string} */
 function fmtMHz(f) { return `${f.toFixed(3)} MHz`; }
+
+/** An estimated frequency: 4 figures are enough. @param {number} f MHz @returns {string} */
+function fmtEstimate(f) { return f.toPrecision(4); }
 
 /** A small frequency change, in kHz below 1 MHz. @param {number} mhz @returns {string} */
 function fmtFreqChange(mhz) { return mhz >= 1 ? `${mhz.toFixed(2)} MHz` : `${Math.round(mhz * 1000)} kHz`; }
@@ -2629,20 +2635,25 @@ function svgBalun(len, isOnCable) {
   return `${s}</svg>`;
 }
 
-/** Quarter-wave sleeve (bazooka) of copper foil on PVC conduit. @param {number} f @param {{start: number, place: string, braid: string}} [at] where it goes on the coax; start = first length of the foil, as a part of a quarter wave; braid = how to reach the braid for the measurement, when it is not at an open end @returns {Choke} */
+/** Width of a piece of foil that goes once around a conduit, with about 5 mm of overlap. @param {number} outer of the conduit, mm @returns {number} mm */
+function foilWidthAround(outer) { return 5 * Math.ceil((Math.PI * outer + 5) / 5); }
+
+/** Quarter-wave sleeve (bazooka) of copper foil on PVC conduit. @param {number} f @param {{start: number, place: string, braid: string, jacket?: number}} [at] where it goes on the coax; start = first length of the foil, as a part of a quarter wave; braid = how to reach the braid for the measurement, when it is not at an open end; jacket = outside diameter of the coax, mm, when the page knows it @returns {Choke} */
 function sleeveChoke(f, at = SLEEVE_AT_FEED) {
   const len = (299792.458 / f / 4) * at.start;
+  const conduits = at.jacket === undefined ? [sleeveConduit(0), sleeveConduit(Infinity)] : [sleeveConduit(at.jacket)];   // the coax is not known: both sizes
+  const sizes = conduits.join(' or '), widths = conduits.map(foilWidthAround).join(' or ');
   const usual = at.start === SLEEVE_START_VF ? '× 0.88 to 0.93' : `× ${(at.start - 0.06).toFixed(2)} to ${(at.start - 0.02).toFixed(2)}`;   // a very thin coax: more air inside
   return {
     kind: 'sleeve',
     title: 'Sleeve balun (bazooka) of copper foil (no ferrite)',
     why: `This choke is a metal tube over the coax, about a quarter wave long. Its bottom end is connected to the braid, and its top end is open: it works as a shorted quarter-wave stub. At the open end, the impedance between the tube and the braid is very high. So RF current cannot flow from the feed point down the outside of the coax. The tube is copper foil on a plastic conduit. The air gap gives it a high impedance over about ±5 % of the frequency. You tune it by cutting the top end with a knife. Copper pipe works the same way and is more rugged. Below ${SLEEVE_MIN_F} MHz a sleeve gets too long, so the page uses a coiled coax choke there.`,
     materials: [
-      'Rigid PVC electrical conduit: Ø 20 mm for coax up to 7 mm (RG-58, RG-8X, H155, LMR-240), Ø 25 mm for 10 mm coax (RG-213, H2000, LMR-400). Length in the cutting list.',
-      `Copper foil, 0.05–0.1 mm (craft foil or copper tape): one piece of ${fmtMm(len)} × 70 mm (85 mm wide for the 25 mm conduit). With narrower copper tape, lay 2 strips along the conduit, overlapping 5 mm.`,
+      `Rigid PVC electrical conduit, outside ${at.jacket === undefined ? 'Ø 20 mm for coax up to 7 mm (RG-58, RG-8X, H155, LMR-240), Ø 25 mm for 10 mm coax (RG-213, H2000, LMR-400)' : `Ø ${sizes} mm`}. Length in the cutting list.`,
+      `Copper foil, 0.05–0.1 mm (craft foil or copper tape): one piece of ${fmtMm(len)} × ${at.jacket === undefined ? '70 mm (85 mm wide for the 25 mm conduit)' : `${widths} mm`}. With narrower copper tape, lay 2 strips along the conduit, overlapping 5 mm.`,
       '300 mm of bare solid copper wire, 1.5 mm² (from house wire).',
       'Self-amalgamating tape and PVC tape, or heat-shrink tube.',
-      'Rugged option: copper pipe in place of the conduit and foil, the same length as the foil, and a small hose clamp. Use Ø 15 mm for coax up to 7 mm, and Ø 22 mm for 10 mm coax.',
+      `Rugged option: copper pipe in place of the conduit and foil, the same length as the foil, and a small hose clamp. Use ${at.jacket === undefined ? 'Ø 15 mm for coax up to 7 mm, and Ø 22 mm for 10 mm coax' : `Ø ${at.jacket <= 7 ? 15 : 22} mm`}.`,
     ],
     steps: [
       `Cut the conduit to ${fmtMm(len + 20)}.`,
@@ -2665,9 +2676,9 @@ function sleeveChoke(f, at = SLEEVE_AT_FEED) {
       'Copper pipe option: to shorten it, undo the hose clamp and slide the pipe off the antenna end of the coax. Then cut its top end with a pipe cutter.',
     ],
     cuts: [
-      { piece: 'PVC conduit (Ø 20 or 25 mm)', qty: 1, cut: mmShort(len + 20), why: 'The foil length + 10 mm of bare conduit at each end.' },
-      { piece: 'Copper foil', qty: 1, cut: `${mmShort(len)} × 70 mm`, why: `A quarter wave × ${Number(at.start.toFixed(3))}: longer than the usual final length (${usual}), so you only cut while you tune. 70 mm goes once around a 20 mm conduit with 5 mm overlap (85 mm for 25 mm conduit).` },
-      { piece: 'Bare copper wire (1.5 mm²)', qty: 1, cut: '300 mm', why: 'Connects the coax braid to the bottom of the foil.' },
+      { piece: `PVC conduit for the sleeve balun (Ø ${sizes} mm)`, qty: 1, cut: mmShort(len + 20), why: `The foil length + 10 mm of bare conduit at each end.${at.jacket === undefined ? ' Ø 20 mm for coax up to 7 mm, Ø 25 mm for 10 mm coax.' : ''}` },
+      { piece: 'Copper foil for the sleeve balun', qty: 1, cut: `${mmShort(len)} × ${widths} mm`, why: `A quarter wave × ${Number(at.start.toFixed(3))}: longer than the usual final length (${usual}), so you only cut while you tune. The width goes once around the conduit, with about 5 mm of overlap${at.jacket === undefined ? ': 70 mm for Ø 20 mm, 85 mm for Ø 25 mm' : ''}.` },
+      { piece: 'Bare copper wire for the sleeve balun (1.5 mm²)', qty: 1, cut: '300 mm', why: 'Connects the coax braid to the bottom of the foil.' },
     ],
     drawings: [{ svg: svgBalun(len, at.braid !== ''), caption: 'The finished sleeve balun, cut open, before the tuning. Not to scale, in mm.' }],
   };
@@ -2699,7 +2710,7 @@ function tuningIntro(f) {
   ];
 }
 
-const COAX_ROUTE_J = 'Lead the coax from the tap around to the outside of the long element (the side away from the short element). Then run it down along the long element and the mast. Never run the coax down through the gap between the two elements: it would disturb the matching stub.';
+const COAX_ROUTE_J = 'Lead the coax from the tap around to the outside of the long element (the side away from the short element). Tie it there just below the tap, so that it cannot pull on the tap. Leave it a little loose above the tie: you slide the tap to tune. Then run it down along the long element and the mast, and tie it to the mast too. Never run the coax down through the gap between the two elements: it would disturb the matching stub.';
 
 const TUNE_CHECK = 'Final check: hold the coax and move it. The SWR must not change. If it changes, the choke is missing or too weak.';
 const SAFETY = 'Safety: keep the antenna and the mast far from power lines. Connect an outdoor mast to a ground rod, and disconnect the coax from the radio when there is lightning.';
@@ -3009,8 +3020,17 @@ function summaryText(inp, title, lambda) {
   return `${title} for ${fmtMHz(inp.f)}. Wavelength λ = ${fmtMm(lambda)}. Conductor: ${inp.conductorLabel}.${inp.support ? ` Support: ${supportText(inp.support)}${inp.support.box ? `, in a closed box with a lid ${inp.support.cover} mm thick` : inp.support.cover > 0 ? `, with a cover ${inp.support.cover} mm thick` : ''}.` : ''}`;
 }
 
-/** @param {number} f @param {number} rel @returns {string} */
-function rangeText(f, rel) { return `${fmtMHz(f * (1 - rel))} – ${fmtMHz(f * (1 + rel))}`; }
+/** Estimated frequency range. @param {number} low MHz @param {number} high MHz @returns {string} */
+function rangeText(low, high) { return `${fmtEstimate(low)} – ${fmtEstimate(high)} MHz`; }
+
+/** Says if the range with an SWR below 2 covers the band that the user chose. @param {Band | null} band @param {number} low MHz @param {number} high MHz @param {string} advice for a band that is not covered @returns {string[]} */
+function bandLines(band, low, high, advice) {
+  if (!band) return [];
+  const covers = band.low >= low && band.high <= high;
+  return [`It ${covers ? 'covers' : 'does not cover'} the whole band ${band.low} – ${band.high} MHz with SWR below 2.${covers ? '' : ` ${advice}`}`];
+}
+const BAND_PART = 'Tune it to the part of the band you use most.';
+const BAND_THICKER = 'Use a thicker conductor, or tune it to the part of the band you use most.';
 
 /** @param {DesignInput} inp @param {number} lambda @returns {string[]} */
 function thicknessWarnings(inp, lambda) {
@@ -3077,15 +3097,9 @@ function designDipole(inp) {
   const performance = [
     `Gain: about 2 dBi${isV ? ', a little less than a straight dipole, but more even in all directions' : ''}.`,
     `Feed impedance at resonance: about ${r} Ω, so the SWR is about ${swrRes.toFixed(1)} there.`,
-    `Estimated SWR below 2: ${rangeText(f, rel)} (${pct(2 * rel)} wide). Height and nearby objects change this a little.`,
+    `Estimated SWR below 2: ${rangeText(f * (1 - rel), f * (1 + rel))} (${pct(2 * rel)} wide). Height and nearby objects change this a little.`,
   ];
-  performance.push(...supportLossLines(inp.support, vf, 2 * rel), ...insulationLossLines(inp.insulation, ins, 2 * rel));
-  if (inp.band) {
-    const covers = inp.band.low >= f * (1 - rel) && inp.band.high <= f * (1 + rel);
-    performance.push(covers
-      ? `It covers the whole band ${fmtMHz(inp.band.low)} – ${fmtMHz(inp.band.high)} with SWR below 2.`
-      : `It does not cover the whole band ${fmtMHz(inp.band.low)} – ${fmtMHz(inp.band.high)} with SWR below 2. Use a thicker conductor, or tune it to the part of the band you use most.`);
-  }
+  performance.push(...supportLossLines(inp.support, vf, 2 * rel), ...insulationLossLines(inp.insulation, ins, 2 * rel), ...bandLines(inp.band, f * (1 - rel), f * (1 + rel), BAND_THICKER));
 
   /** @type {Choice[]} */
   const choices = [
@@ -3166,7 +3180,7 @@ function designDipole(inp) {
       `A non-metal arm of at least ${fmtMm(quarter)} to hold the dipole away from the mast, plus U-bolts or hose clamps.`,
       'Choke parts: see the choke section below.',
       coaxNote(f),
-      'Coax connector (N or PL-259), self-amalgamating tape or silicone.',
+      'Coax connector (N or PL-259), UV-resistant cable ties, self-amalgamating tape or silicone.',
     ]
     : isWire
     ? [
@@ -3176,7 +3190,7 @@ function designDipole(inp) {
       `UV-resistant rope (polyester or Dyneema) for the ends${isV ? ', and one mast or tree for the centre' : ', and two supports'}.`,
       'Choke parts: see the choke section below.',
       coaxNote(f),
-      'Coax connectors (PL-259 or N), self-amalgamating tape, PVC tape.',
+      'Coax connectors (PL-259 or N), UV-resistant cable ties, self-amalgamating tape, PVC tape.',
     ]
     : isTape ? [
       ...flatMaterials(flat, support, inp.width, tapePieces, 0),
@@ -3199,7 +3213,7 @@ function designDipole(inp) {
       `A non-metal arm of at least ${fmtMm(quarter)} to hold the dipole away from the mast, plus U-bolts or hose clamps.`,
       'Choke parts: see the choke section below.',
       coaxNote(f),
-      'Coax connector (N or PL-259), self-amalgamating tape or silicone.',
+      'Coax connector (N or PL-259), UV-resistant cable ties, self-amalgamating tape or silicone.',
     ]
     : [
       `Tube or rod: 2 pieces of ${fmtMm(legCut)} (${inp.conductorLabel}).`,
@@ -3208,7 +3222,7 @@ function designDipole(inp) {
       `A non-metal arm of at least ${fmtMm(quarter)} to hold the dipole away from the mast, plus U-bolts or hose clamps.`,
       'Choke parts: see the choke section below.',
       coaxNote(f),
-      'Coax connector (N or PL-259), self-amalgamating tape or silicone.',
+      'Coax connector (N or PL-259), UV-resistant cable ties, self-amalgamating tape or silicone.',
     ];
   const tools = isFlat ? flatTools(flat) : ['Steel tape measure', isWire ? 'Wire cutter' : 'Hacksaw or tube cutter, file, drill', 'Soldering iron (60 W or more) and solder', 'NanoVNA, antenna analyser or SWR meter'];
 
@@ -3251,11 +3265,12 @@ function designDipole(inp) {
       chokeStep(choke, 'the centre insulator'),
       'Connect the coax at the centre: centre conductor to one leg, braid to the other leg.',
       'Seal the coax end and all joints against water: self-amalgamating tape first, then PVC tape.',
+      'Tie the coax to the centre insulator with a strong cable tie, so that the weight of the coax and the choke does not pull on the joints.',
       isV
         ? `Raise the centre on the mast to at least ${fmtMm(apexHeight)}. Each leg goes down at ${legAngle}° from horizontal, so the angle between the legs is ${shape.apex}°. The ends are then ${fmtMm(span)} apart.`
         : `Raise the antenna with the legs straight and horizontal, at least ${fmtMm(quarter)} above ground. Higher is better.`,
       'Keep the wire ends out of reach: they carry a high RF voltage when you transmit.',
-      isV ? 'Run the coax straight down along the mast.' : `Let the coax hang straight down from the centre for at least ${fmtMm(quarter)}.`,
+      isV ? 'Run the coax straight down along the mast, and tie it to the mast.' : `Let the coax hang straight down from the centre for at least ${fmtMm(quarter)}.`,
       SAFETY,
       rfSafety(f, gainDbi),
     ]
@@ -3309,7 +3324,7 @@ function designDipole(inp) {
       `Solder the coax: centre conductor to one lug, braid to the other. ${leadRule(f, 'unshielded ends')}`,
       'Seal the coax end with self-amalgamating tape or silicone.',
       `Fix the block at the end of the non-metal arm, at least ${fmtMm(quarter)} from the metal mast. Mount the elements vertical for FM and repeaters, horizontal for SSB and CW. For horizontal mounting, the elements go across the arm, at a right angle to it.`,
-      'Run the coax at a right angle away from the elements, then along the arm to the mast.',
+      'Tie the coax to the arm close to the block, so it cannot pull on the lugs. Run it at a right angle away from the elements, then along the arm to the mast.',
       SAFETY,
       rfSafety(f, gainDbi),
     ];
@@ -3446,9 +3461,9 @@ function designJpole(inp) {
   const performance = [
     'Gain: about 2 dBi, like a dipole. Vertical polarisation, the same in all directions around the antenna.',
     'Feed impedance: 50 Ω at the correct tap height.',
-    `SWR below 1.5 at the design frequency after tuning, and below 2 over about ±2 % (${rangeText(f, 0.02)}).`,
+    `SWR below 1.5 at the design frequency after tuning, and below 2 over about ±2 % (${rangeText(f * 0.98, f * 1.02)}).`,
   ];
-  performance.push(...supportLossLines(inp.support, Math.min(vf, vfStub), 2 * 0.02), ...insulationLossLines(inp.insulation, Math.min(ins, insStub), 2 * 0.02));
+  performance.push(...supportLossLines(inp.support, Math.min(vf, vfStub), 2 * 0.02), ...insulationLossLines(inp.insulation, Math.min(ins, insStub), 2 * 0.02), ...bandLines(inp.band, f * 0.98, f * 1.02, BAND_PART));
 
   /** @type {Dim[]} */
   const dims = [
@@ -3600,7 +3615,7 @@ function designJpole(inp) {
     ...(kind === 'rod' ? ['Use copper or brass rod: you can solder it, and the brass terminals do not corrode on it. Avoid aluminium here.'] : []),
     'Choke parts: see the choke section below.',
     coaxNote(f),
-    'Coax connector (N or PL-259), self-amalgamating tape.',
+    `Coax connector (N or PL-259), ${isPipe || kind === 'tube' ? 'UV-resistant cable ties, ' : ''}self-amalgamating tape.`,
     isPipe
       ? `2 pipe saddle clamps for the mast stub. U-bolts crush Ø ${d} mm copper pipe; if you use U-bolts, first slide a short piece of larger pipe over the stub.`
       : kind === 'tube' ? '1 U-bolt to clamp the flat bar to the mast.' : '2 U-bolts or hose clamps to fix the strip to the mast.',
@@ -3634,7 +3649,7 @@ function designJpole(inp) {
       `Put the batten along the outer wide face of the long element, on the side away from the short element. The bottom ${TAPE_MAST} mm of the batten stays free, below the shorting bar. ${barSpacers('batten')}`,
       chokeStep(choke, 'the tap, on the outside of the long element'),
       flatTap(flat, f, `at E = ${fmtMm(E)} above the centre line of the shorting bar`, true),
-      'Lead the coax from the tap around the batten to its outer side. Run it down along the batten and the mast. Never run the coax down through the gap between the two elements: it would disturb the matching stub.',
+      'Lead the coax from the tap around the batten to its outer side. Tie it to the batten there, so that it cannot pull on the tap. Leave it a little loose above the tie: you slide the tap to tune. Run it down along the batten and the mast. Never run the coax down through the gap between the two elements: it would disturb the matching stub.',
       'Seal the coax end with self-amalgamating tape.',
       `Fix the bottom ${TAPE_MAST} mm of the batten to the mast with the 2 U-bolts or clamps. The top of a metal mast must stay at or below the shorting bar. The radiator must be at least ${fmtMm(quarter)} from other metal.`,
       SAFETY,
@@ -3995,10 +4010,10 @@ function designFranklin(inp) {
   const performance = [
     n === 2 ? 'Gain: about 3.5 dBi, about 1.5 dB more than a J-pole.' : 'Gain: about 5 dBi, about 3 dB more than a J-pole.',
     'Vertical polarisation. The signal is concentrated at low angles, towards the horizon; less goes up to the sky.',
-    `SWR below 2 over about ±1.5 % after tuning (${rangeText(f, 0.015)}). This is narrower than a J-pole.`,
+    `SWR below 2 over about ±1.5 % after tuning (${rangeText(f * 0.985, f * 1.015)}). This is narrower than a J-pole.`,
   ];
   if (isRadials) performance.push('The radials match less exactly than a sliding tap. The lowest SWR can stay at 1.2–1.5; the measured 868 MHz build reached 1.2.');
-  performance.push(...supportLossLines(inp.support, Math.min(vf, vfStub, vfHairpin), 2 * 0.015), ...insulationLossLines(inp.insulation, Math.min(ins, insStub, insHairpin), 2 * 0.015));
+  performance.push(...supportLossLines(inp.support, Math.min(vf, vfStub, vfHairpin), 2 * 0.015), ...insulationLossLines(inp.insulation, Math.min(ins, insStub, insHairpin), 2 * 0.015), ...bandLines(inp.band, f * 0.985, f * 1.015, BAND_PART));
 
   /** @type {Dim[]} */
   const feedDims = isRadials ? [
@@ -4171,7 +4186,7 @@ function designFranklin(inp) {
     `Screw one arm on the back of the batten behind each hairpin, in the middle between its two legs. The arm must stay ${BAR_BLOCK_T} mm or more behind the strip. Tie each block of the hairpin to its arm, with a spacer that fills the space between them.`,
     chokeStep(choke, 'the tap, on the outside of the long element'),
     flatTap(flat, f, `at E = ${fmtMm(E)} above the centre line of the shorting bar`, true),
-    'Lead the coax from the tap around the batten to its outer side. Run it down along the batten and the mast. Never run the coax down through the gap between the stub elements: it would disturb the matching stub.',
+    'Lead the coax from the tap around the batten to its outer side. Tie it to the batten there, so that it cannot pull on the tap. Leave it a little loose above the tie: you slide the tap to tune. Run it down along the batten and the mast. Never run the coax down through the gap between the stub elements: it would disturb the matching stub.',
     'Seal the coax end with self-amalgamating tape.',
     `Fix the bottom ${TAPE_MAST} mm of the batten to the mast with the 2 clamps. The top of a metal mast must stay at or below the shorting bar. The antenna must be at least ${fmtMm(quarter)} from other metal.`,
     SAFETY,
@@ -4201,7 +4216,7 @@ function designFranklin(inp) {
     'Drill a hole for the coax through the board, at the tap height E. The hole goes just outside the long element, on the side away from the stub.',
     chokeStep(choke, 'the tap, behind the board'),
     `Pass the coax through the hole. ${flatTap(flat, f, `at E = ${fmtMm(E)}`)}`,
-    'Behind the board, run the coax straight down along the antenna line, and then down the mast. Never run the coax behind the gap between the stub elements: it would disturb the matching stub.',
+    'Behind the board, tie the coax to the board next to the hole, so that it cannot pull on the tap. Run it straight down along the antenna line, and then down the mast. Never run the coax behind the gap between the stub elements: it would disturb the matching stub.',
     flatWeatherStep(flat, support),
     `Clamp the bottom ${TAPE_MAST} mm of the board and the pipe to the mast with 2 clamps. The shorting bar may touch a metal mast: it has zero RF voltage. The antenna must be at least ${fmtMm(quarter)} from other metal.`,
     SAFETY,
@@ -4257,7 +4272,7 @@ function designFranklin(inp) {
     `Set both terminals at E = ${fmtMm(E)} above the centre line of the shorting bar. Drill a hole for the coax through the board, just outside the long element (on the side away from the stub), at this height.`,
     chokeStep(choke, 'the tap, behind the board'),
     `Pass the coax through the hole. Connect the centre conductor to the terminal on the long element. Solder the insulated wire to the braid, lead it straight across to the short element, and connect it to the terminal there. ${leadRule(f, 'braid end')}`,
-    'Behind the board, run the coax straight down along the antenna line, and then down the mast. Never run the coax behind the gap between the stub elements: it would disturb the matching stub.',
+    'Behind the board, tie the coax to the board next to the hole, so that it cannot pull on the tap. Run it straight down along the antenna line, and then down the mast. Never run the coax behind the gap between the stub elements: it would disturb the matching stub.',
     wireWeatherStep(board),
     `Clamp the bottom ${TAPE_MAST} mm of the stiffener pipe to the mast with 2 clamps. The shorting bar may touch a metal mast: it has zero RF voltage. The antenna must be at least ${fmtMm(quarter)} from other metal.`,
     SAFETY,
@@ -4273,7 +4288,7 @@ function designFranklin(inp) {
     'Bend the 4 radials to 90° from the antenna (horizontal), 90° apart. This is the start position for the matching.',
     ...pipeSteps,
     chokeStep(choke, 'the socket, just below the radials'),
-    'Connect the coax to the socket. Run it straight down along the pipe and the mast.',
+    'Connect the coax to the socket. Tie it to the pipe just below the choke, so that its weight does not pull on the socket. Run it straight down along the pipe and the mast.',
     'Wrap the socket and the plug with self-amalgamating tape. Keep the tape off the radials, so that you can still bend them.',
     `Clamp the bottom 500 mm of the support pipe to the mast with 2 clamps. The top of a metal mast must stay below the radials. The antenna must be at least ${fmtMm(quarter)} from other metal.`,
     SAFETY,
@@ -4457,9 +4472,9 @@ function designMoxon(inp) {
   const performance = [
     'Gain: about 6 dBi in free space, about 4 dB more than a dipole.',
     'Front-to-back ratio above 20 dB near the design frequency: it rejects signals from behind.',
-    `SWR below 2 over about ±2.5 % (${rangeText(f, 0.025)}). Thicker elements give a wider range.`,
+    `SWR below 2 over about ±2.5 % (${rangeText(f * 0.975, f * 1.025)}). Thicker elements give a wider range.`,
   ];
-  performance.push(...supportLossLines(inp.support, vf, 2 * 0.025), ...insulationLossLines(inp.insulation, ins, 2 * 0.025));
+  performance.push(...supportLossLines(inp.support, vf, 2 * 0.025), ...insulationLossLines(inp.insulation, ins, 2 * 0.025), ...bandLines(inp.band, f * 0.975, f * 1.025, BAND_PART));
 
   /** @type {Dim[]} */
   const dims = [
@@ -4648,7 +4663,8 @@ function designMoxon(inp) {
       'Tie a plastic strip across each gap C, from the driver tail to the reflector tail. It keeps the tails in line. Open its cable ties when you cut the driver tails.',
       chokeStep(choke, 'the feed block'),
       `${barFeed(flat, f, 'one driver half', 'the other')} Seal the joint with self-amalgamating tape.`,
-      'Run the coax along the boom to the mast. Mount the rectangle horizontal for SSB and CW, vertical for FM and repeaters.',
+      'Tie the coax to the boom next to the feed block, so it cannot pull on the joints. Run it along the boom to the mast.',
+      'Mount the rectangle horizontal for SSB and CW, vertical for FM and repeaters.',
       `For vertical mounting, use the long boom. Fix it to the mast ${fmtMm(quarter)} behind the reflector, so the metal mast does not detune the beam.`,
       SAFETY,
       rfSafety(f, gainDbi),
@@ -4666,7 +4682,8 @@ function designMoxon(inp) {
       'Tie a plastic strip across each gap C, from the driver tail to the reflector tail. It keeps the tails in line. Open its cable ties when you cut the driver tails.',
       chokeStep(choke, 'the feed block'),
       `${barFeed(flat, f, 'one driver half', 'the other')} Seal the joint with self-amalgamating tape.`,
-      'Run the coax along the boom to the mast. Mount the rectangle horizontal for SSB and CW, vertical for FM and repeaters.',
+      'Tie the coax to the boom next to the feed block, so it cannot pull on the joints. Run it along the boom to the mast.',
+      'Mount the rectangle horizontal for SSB and CW, vertical for FM and repeaters.',
       `For vertical mounting, use the long boom. Fix it to the mast ${fmtMm(quarter)} behind the reflector, so the metal mast does not detune the beam.`,
       SAFETY,
       rfSafety(f, gainDbi),
@@ -4770,7 +4787,8 @@ function designMoxon(inp) {
       `Before tuning, the gap is ${fmtMm(C - tailExtra)}. It becomes C = ${fmtMm(C)} when the tails are cut back to B. Fit the plastic gap spacers after tuning.`,
       chokeStep(choke, 'the feed block'),
       'Solder the coax to the two lugs on the feed block: centre conductor to one driver half, braid to the other. Seal with self-amalgamating tape.',
-      'Run the coax along the boom to the mast. Mount the rectangle horizontal for SSB and CW, vertical for FM and repeaters.',
+      'Tie the coax to the boom next to the feed block, so it cannot pull on the joints. Run it along the boom to the mast.',
+      'Mount the rectangle horizontal for SSB and CW, vertical for FM and repeaters.',
       `For vertical mounting, use the long boom. Fix it to the mast ${fmtMm(quarter)} behind the reflector, so the metal mast does not detune the beam.`,
       SAFETY,
       rfSafety(f, gainDbi),
@@ -5017,18 +5035,12 @@ function designYagi(inp, n) {
   const performance = [
     `Gain: about ${gainDbi.toFixed(1)} dBi in free space, about ${(gainDbi - 2.15).toFixed(1)} dB more than a dipole.`,
     `Front-to-back ratio: about ${Math.round(fb)} dB at the design frequency.`,
-    `Feed impedance: about 50 Ω. Estimated SWR below 2: ${fmtMHz(f * swrLo)} – ${fmtMHz(f * swrHi)} (${pct(swrHi - swrLo)} wide). Thicker elements give a wider range.`,
+    `Feed impedance: about 50 Ω. Estimated SWR below 2: ${rangeText(f * swrLo, f * swrHi)} (${pct(swrHi - swrLo)} wide). Thicker elements give a wider range.`,
     n === 4
       ? 'These values come from a computer model. For published 4-element Yagis the model is within 0.2 dB for the gain and within 10 % for the feed impedance, so expect a lowest SWR of up to about 1.2.'
       : 'These values come from a computer model. For published Yagis the model reads the feed impedance up to 10 % higher than NEC, so expect a lowest SWR of up to about 1.2.',
   ];
-  performance.push(...supportLossLines(inp.support, vf, swrHi - swrLo), ...insulationLossLines(inp.insulation, ins, swrHi - swrLo));
-  if (inp.band) {
-    const covers = inp.band.low >= f * swrLo && inp.band.high <= f * swrHi;
-    performance.push(covers
-      ? `It covers the whole band ${fmtMHz(inp.band.low)} – ${fmtMHz(inp.band.high)} with SWR below 2.`
-      : `It does not cover the whole band ${fmtMHz(inp.band.low)} – ${fmtMHz(inp.band.high)} with SWR below 2. Use a thicker conductor, or tune it to the part of the band you use most.`);
-  }
+  performance.push(...supportLossLines(inp.support, vf, swrHi - swrLo), ...insulationLossLines(inp.insulation, ins, swrHi - swrLo), ...bandLines(inp.band, f * swrLo, f * swrHi, BAND_THICKER));
 
   /** @type {Dim[]} */
   const dims = [
@@ -5585,12 +5597,13 @@ function matchAdvice(r, x, m) {
   return `The SWR at the antenna connector is ${swr.toFixed(1)}. ${m.hasStub ? '' : `This is too high without a matching stub. Do not change the antenna. Add a T-connector at the distance D from the antenna connector, and a piece of ${m.cable.name} of the length S on its side, with an open end. `}Use D = ${fmtMm(match.tee)} and S = ${fmtMm(match.stub)}. Cut the stub ${pct(STUB_SPARE)} longer (${fmtMm(match.stub * (1 + STUB_SPARE))}), then shorten it to the lowest SWR.`;
 }
 
-/** The sleeve balun of a CoCo: it sits on the bottom cable, and the braid has no open end there. @param {number} f @param {number} K first gap to the top of the sleeve, mm @param {number} start as in sleeveChoke() @returns {Choke} */
-function cocoChoke(f, K, start) {
+/** The sleeve balun of a CoCo: it sits on the bottom cable, and the braid has no open end there. @param {number} f @param {number} K first gap to the top of the sleeve, mm @param {number} start as in sleeveChoke() @param {number} jacket outside diameter of the coax, mm @returns {Choke} */
+function cocoChoke(f, K, start, jacket) {
   return sleeveChoke(f, {
     start,
     place: `The top edge of the foil goes K = ${fmtMm(K)} below the centre of the lowest gap. This place is the lower end of the antenna.`,
     braid: RING_AT_FOIL,
+    jacket,
   });
 }
 
@@ -5681,7 +5694,7 @@ function designCoco(inp) {
   const loss = now.directivity - now.gain, overDipole = now.gain - 2.15;
   const lossy = pipe ? 'The cable, the jacket and the pipe' : 'The cable and the jacket';
   const conduit = sleeveConduit(coax.jacket);
-  const choke = cocoChoke(f, K, start);
+  const choke = cocoChoke(f, K, start, coax.jacket);
   const isFoam = coax.vf > 0.72;
 
   const crossEnd = G + overlap;   // bare centre conductor beyond the braid
@@ -5708,17 +5721,14 @@ function designCoco(inp) {
     `Vertical polarisation, the same in all directions. The main beam is about ${Math.round(now.beam)}° high (−3 dB), centred on the horizon.`,
     `${lossy} take ${lossText(loss)}.`,
     ...(hasStub ? [
-      `Estimated SWR below 2, with the matching stub: ${fmtMHz(low)} – ${fmtMHz(high)} (${pct((high - low) / f)} wide). The CoCo is a narrow-band antenna.`,
+      `Estimated SWR below 2, with the matching stub: ${rangeText(low, high)} (${pct((high - low) / f)} wide). The CoCo is a narrow-band antenna.`,
       `Without the matching stub, the SWR is about ${swrRaw.toFixed(1)}. For receiving only, you can leave out the stub: this costs about ${mismatchDb.toFixed(1)} dB.`,
     ] : [
       `Estimated SWR at ${fmtMHz(f)}, without a matching stub: about ${swrRaw.toFixed(1)}. A real antenna can have a higher or a lower SWR: the calculated impedance is less exact than the gain.`,
-      ...(isSwrHigh ? [] : [`Estimated SWR below 2: ${low <= f * 0.9501 ? 'from less than ' : ''}${fmtMHz(low)} – ${high >= f * 1.0499 ? 'more than ' : ''}${fmtMHz(high)}.`]),
+      ...(isSwrHigh ? [] : [`Estimated SWR below 2: ${low <= f * 0.9501 ? 'from less than ' : ''}${fmtEstimate(low)} – ${high >= f * 1.0499 ? 'more than ' : ''}${fmtEstimate(high)} MHz.`]),
     ]),
   ];
-  if (inp.band && !isSwrHigh) {
-    const covers = inp.band.low >= low && inp.band.high <= high;
-    performance.push(`It ${covers ? 'covers' : 'does not cover'} the whole band ${fmtMHz(inp.band.low)} – ${fmtMHz(inp.band.high)} with SWR below 2.${covers ? '' : ' Tune it to the part of the band you use most, or choose another number of parts.'}`);
-  }
+  if (!isSwrHigh) performance.push(...bandLines(inp.band, low, high, 'Tune it to the part of the band you use most, or choose another number of parts.'));
 
   /** @type {Choice[]} */
   const choices = [
@@ -5768,8 +5778,8 @@ function designCoco(inp) {
     hasStub ? 'Connectors for your cable (N or BNC): a socket for the antenna connector, plugs for the matching pieces, and one T-connector.'
       : 'Connectors for your cable (N or BNC): a socket for the antenna connector, and a plug for the coax to the radio.',
     'Heat-shrink tube with glue: one piece of 40 mm or more for each joint, and thin tube or Kapton tape for the crossed conductors.',
-    ...(pipe && support ? [pipeMaterial(support, pipe), 'Soft packing foam for the discs, a cap for the top of the pipe, and 2 hose clamps or U-bolts for the mast.']
-      : ['Strong polyester or nylon cord, as long as the antenna and the sleeve + 1 m, small UV-resistant cable ties, and a plastic ring for the top.']),
+    ...(pipe && support ? [pipeMaterial(support, pipe), 'Soft packing foam for the discs, a cap for the top of the pipe, UV-resistant cable ties, and 2 hose clamps or U-bolts for the mast.']
+      : ['Strong polyester or nylon cord, as long as the antenna with all cables below it + 1 m, small UV-resistant cable ties, and a plastic ring for the top.']),
     'Choke parts: see the choke section below.',
     coaxNote(f),
   ];
@@ -5796,8 +5806,9 @@ function designCoco(inp) {
       'Lay the cord along the full antenna, and tie it to the cable in the middle of each section and on both sides of each joint. The cord must be a little shorter than the cable, so that it takes the weight.',
       `Hang the antenna by the cord and the plastic ring, straight down. It must be at least ${fmtMm(lambda)} from metal, and also from trees and walls.`,
     ]),
-    hasStub ? 'Put the T-connector and the matching stub below the sleeve balun, next to the mast. They do not radiate there. Close all connectors with self-amalgamating tape after the tuning.'
-      : 'Lead the coax to the radio straight down from the antenna connector, next to the mast. Close the connector with self-amalgamating tape after the measurement.',
+    hasStub ? `Put the T-connector and the matching stub below the sleeve balun${pipe ? ', next to the mast' : ''}. They do not radiate there. Close all connectors with self-amalgamating tape after the tuning.`
+      : `Lead the coax to the radio straight down from the antenna connector${pipe ? ', next to the mast' : ''}. Close the connector with self-amalgamating tape after the measurement.`,
+    `${pipe ? `Tie the coax to the mast just below ${hasStub ? 'the T-connector' : 'the pipe and the antenna connector'}` : `Lead the lower end of the cord along the bottom cable, and tie it to the coax just below the ${hasStub ? 'T-connector' : 'antenna connector'}`}. The weight of the coax must not pull on the connectors and the joints.`,
     SAFETY,
     rfSafety(f, now.gain),
   ];
@@ -6093,15 +6104,15 @@ function designSleeve(inp) {
   const height = A + G + B, allHeight = height + K + sleeveLen + 20;
   const cordLen = topCut + G + (isCoaxTop ? 100 : grip) + 1000;
   const pipeLen = PIPE_SPARE + topCut + G + B + K + sleeveLen + 20 + TAPE_MAST;
-  const foilWidth = 5 * Math.ceil((Math.PI * sleeve.outer + 5) / 5);
+  const foilWidth = foilWidthAround(sleeve.outer);
   const space = (sleeve.outer - coax.jacket) / 2;   // mm between the jacket and the tape
   const foamLen = (Math.PI * (sleeve.outer ** 2 - coax.jacket ** 2)) / (4 * SLEEVE_FOAM_T);   // the wound sheet fills the ring between the jacket and the tape
   const sleeveName = isFoil ? `copper foil on a PVC conduit, Ø ${sleeve.outer} mm` : isTape ? `copper tape around the coax, Ø ${sleeve.outer} mm, with ${sleeve.isFoam ? 'foam' : 'air'} inside` : `copper pipe, Ø ${sleeve.outer} × ${sleeve.wall} mm`;
-  const choke = sleeveChoke(f, { start, place: `The top edge of the foil goes K = ${fmtMm(K)} below the bottom edge of the antenna sleeve. This is ${fmtMm(B + K)} below the place where the braid is folded out.`, braid: RING_AT_FOIL });
+  const choke = sleeveChoke(f, { start, place: `The top edge of the foil goes K = ${fmtMm(K)} below the bottom edge of the antenna sleeve. This is ${fmtMm(B + K)} below the place where the braid is folded out.`, braid: RING_AT_FOIL, jacket: coax.jacket });
 
   const warnings = [];
   if (allHeight > 3000) warnings.push(`The antenna is ${fmtMm(allHeight)} tall, with its sleeve balun. ${pipe ? 'A plastic pipe of this length bends in the wind. Use a fibreglass tube, or hold it with ropes that are not metal.' : 'Hang it from a high support that is not metal.'}`);
-  if (isTape && !pipe) warnings.push('A sleeve of copper tape without a PVC pipe inside is soft. In free air, wind and handling bend it, and this changes the tuning. Put the antenna in a plastic pipe, or use it only indoors.');
+  if (isTape && !pipe) warnings.push('A sleeve of copper tape without a conduit inside is soft. In free air, wind and handling bend it, and this changes the tuning. Put the antenna in a plastic pipe, or use it only indoors.');
   if (swr > SWR_LIMIT) warnings.push('The SWR is too high, because the space between the coax and the sleeve is too small. Use a wider sleeve, or a thinner coax.');
   if (!isPipeSleeve && f >= SLEEVE_FOIL_F) warnings.push('The antenna sleeve is short at this frequency, and the edges of the foil must be exact. Copper pipe is better.');
   if (f > 600) warnings.push(`The parts are short at this frequency. Cut within ±0.5 mm${isCoaxTop ? '' : ', and keep the joint at the gap as small as possible'}.`);
@@ -6110,13 +6121,10 @@ function designSleeve(inp) {
   const performance = [
     `Gain to the horizon: about ${now.gain.toFixed(1)} dBi, the same as a dipole. Vertical polarisation, the same in all directions.`,
     `Feed impedance: about ${Math.round(now.z.re)} Ω, so the SWR at ${fmtMHz(f)} is about ${swr.toFixed(1)}.`,
-    `Estimated SWR below 2: ${fmtMHz(low)} – ${fmtMHz(high)} (${pct((high - low) / f)} wide). The sleeve works over a limited range, so this is narrower than a normal dipole.`,
+    `Estimated SWR below 2: ${rangeText(low, high)} (${pct((high - low) / f)} wide). The sleeve works over a limited range, so this is narrower than a normal dipole.`,
     `The plastic, the copper inside the sleeve${pipe ? ' and the pipe' : ''} take ${lossText(loss)}.`,
   ];
-  if (inp.band) {
-    const covers = inp.band.low >= low && inp.band.high <= high;
-    performance.push(`It ${covers ? 'covers' : 'does not cover'} the whole band ${fmtMHz(inp.band.low)} – ${fmtMHz(inp.band.high)} with SWR below 2.${covers ? '' : ' Use a thicker sleeve with a thin coax, or tune it to the part of the band you use most.'}`);
-  }
+  performance.push(...bandLines(inp.band, low, high, 'Use a thicker sleeve with a thin coax, or tune it to the part of the band you use most.'));
 
   /** @type {Choice[]} */
   const choices = [
@@ -6178,9 +6186,9 @@ function designSleeve(inp) {
     `Coax ${coax.name}: ${fmtMm(coaxCut)}, with an antenna connector (N or BNC) for its lower end.${isCoaxTop ? ' Its top part is also the top element.' : ''}`,
     ...(isTape ? ['Heat-resistant tape (Kapton), to protect the parts under the solder joints.'] : ['Soft packing foam, for discs that keep the coax in the middle of the sleeve. Do not use black foam: it can conduct.']),
     ...(isTape && pipe ? ['Soft white packing foam, for discs that keep the antenna in the middle of the pipe.'] : []),
-    `Thin polyester cord, ${fmtMm(cordLen)} long. It carries the weight of the antenna.`,
+    `Thin polyester cord, ${fmtMm(cordLen)} long. It carries the weight of the antenna.${pipe ? '' : ` A second cord, ${fmtMm(topCut + G + L + 1000)} long, carries the weight of the coax to the radio.`}`,
     ...(pipe && support ? [pipeMaterial(support, pipe), 'A cap for the top of the pipe, and 2 hose clamps or U-bolts for the mast.'] : []),
-    'Self-amalgamating tape and neutral-cure silicone.',
+    'UV-resistant cable ties, self-amalgamating tape and neutral-cure silicone.',
     'Choke parts: see the choke section below.',
     coaxNote(f),
   ];
@@ -6236,13 +6244,16 @@ function designSleeve(inp) {
     isCoaxTop ? 'Join both ends of the cord above the disc. Lead the cord up along the top element, and tie the element to it with small plastic cable ties, every 100 mm. The cord must be tight and the element straight.'
       : `Tie the cord ${hasTwoPlugs ? 'through the two holes in the joint tube' : 'tightly around the joint tube, just above the window, and fix it with a drop of epoxy'}. Lead it up along the top element.`,
     ...(pipe ? [
+      'Connect the coax to the radio on the antenna connector, and close this connector with self-amalgamating tape. Do it now: the connector goes inside the pipe.',
       `Put foam discs around the top element, the ${isCoaxTop ? 'antenna sleeve' : 'joint tube'} and the coax, every ${isCoaxTop ? 100 : 200} mm, so that all parts stay in the middle of the pipe. Lower the antenna into the pipe from the top, on its cord, with the coax first. The top element must end ${PIPE_SPARE} mm below the top of the pipe.`,
       'Lead the cord through a 3 mm hole in the cap, and tie it. Do not glue the cap before the tuning is done. Leave the bottom of the pipe open, so that water can run out.',
       `Clamp the bottom ${TAPE_MAST} mm of the pipe to the mast. The top of a metal mast must stay below the sleeve balun. Keep the antenna at least ${fmtMm(lambda / 2)} from other metal.`,
+      'Tie the coax to the mast just below the pipe, so that its weight does not pull on the connector and the joints. Leave the coax a little loose above the tie.',
     ] : [
       `${isCoaxTop ? '' : 'Tie the cord to the top element with small plastic cable ties, every 200 mm. '}Hang the antenna by the cord, straight down. Keep it at least ${fmtMm(lambda / 2)} from metal, and also from trees and walls.`,
+      'Connect the coax to the radio on the antenna connector, and lead it straight down. Close the connector with self-amalgamating tape.',
+      'Hang the second cord from the same support as the antenna, and tie its lower end to the coax just below the antenna connector. This cord must carry the weight of the coax, so that it does not pull on the connector and the joints.',
     ]),
-    'Lead the coax straight down from the antenna connector. Close the connector with self-amalgamating tape.',
     SAFETY,
     rfSafety(f, now.gain),
   ];
@@ -6268,7 +6279,7 @@ function designSleeve(inp) {
       ...tuningIntro(f),
       'Find the frequency where the SWR is lowest. Enter it in the tuning helper on the web page. The helper tells you how much to change.',
       `Cut only the top end of the top element${isCoaxTop ? ', the wire and its insulation together' : ''}. Make half of the change first, measure again, and repeat.`,
-      ...(pipe ? ['To cut the top, take the cap off and pull the antenna up by its cord, until the top is outside the pipe. Lower it again before each measurement. After the last cut, glue the cap and close the cord hole with silicone.'] : []),
+      ...(pipe ? ['To cut the top, take the cap off, loosen the tie of the coax on the mast, and pull the antenna up by its cord, until the top is outside the pipe. Lower it again before each measurement. After the last cut, glue the cap and close the cord hole with silicone.'] : []),
       trimRateText(tune, f, false),
       'The top element must change more than on a normal dipole for the same step in frequency, because the sleeve also holds the frequency.',
       `If the lowest SWR stays above ${SWR_LIMIT}, do not cut more. Check the length B, ${isTape ? 'the diameter of the tape tube, ' : ''}the joint of the braid on the disc, and the sleeve balun.`,
@@ -6373,13 +6384,10 @@ function designGroundPlane(inp) {
   const performance = [
     `Gain to the horizon: about 1 to 2 dBi, a little less than a dipole. Vertical polarisation, the same in all directions. The coax is close to the radials, so its length changes the gain: the model gives values from ${choke ? '−1.5' : '−2'} to 3 dBi.`,
     `Feed impedance: about 45 to ${choke ? 60 : 70} Ω, so the lowest SWR is between 1.1 and ${choke ? '1.3' : '1.6'}. It depends on the length of the coax.`,
-    `Estimated SWR below 2: ${fmtMHz(low)} – ${fmtMHz(high)} (${pct((high - low) / f)} wide).`,
+    `Estimated SWR below 2: ${rangeText(low, high)} (${pct((high - low) / f)} wide).`,
     ...insulationLossLines(insulation, ins, (high - low) / f),
   ];
-  if (inp.band) {
-    const covers = inp.band.low >= low && inp.band.high <= high;
-    performance.push(`It ${covers ? 'covers' : 'does not cover'} the whole band ${fmtMHz(inp.band.low)} – ${fmtMHz(inp.band.high)} with SWR below 2.${covers ? '' : ' Use a thicker conductor, or tune it to the part of the band you use most.'}`);
-  }
+  performance.push(...bandLines(inp.band, low, high, BAND_THICKER));
 
   /** @type {Choice[]} */
   const choices = [
@@ -7065,8 +7073,8 @@ function sleevePartsDrawing() {
   const space = sleeveSpace(outer, wall);
   const conductor = selectedConductor();
   const cable = selectedCoax();
-  const metal = build === 'pipe' ? 'copper water pipe' : build === 'tape' ? 'copper tape' : 'copper tape on a PVC pipe';
-  const inside = build === 'foil' ? `the PVC pipe (wall ${fieldNumber(ui.sleeveWall)} mm), then ${space} mm of air on each side of the coax` : `${space} mm of ${isFoam ? 'foam' : 'air'} on each side of the coax`;
+  const metal = build === 'pipe' ? 'copper water pipe' : build === 'tape' ? 'copper tape' : 'copper tape on a PVC conduit';
+  const inside = build === 'foil' ? `the conduit (wall ${fieldNumber(ui.sleeveWall)} mm), then ${space} mm of air on each side of the coax` : `${space} mm of ${isFoam ? 'foam' : 'air'} on each side of the coax`;
   /** @type {PartItem[]} */
   const items = [
     { part: 'top', side: [80, 50], detail: null, text: `<strong>Top element</strong>: ${isCoaxTopChosen() ? 'the centre wire of the coax' : `${lowerFirst(conductor?.label ?? '')}, Ø ${fieldNumber(ui.diameter)} mm`}` },
@@ -7249,7 +7257,7 @@ const CONDUCTOR_NOTE = {
 
 /** @type {Record<Sleeve['build'], string>} */
 const SLEEVE_BUILD_HINT = {
-  foil: 'Copper tape or copper foil. It goes around the pipe like a skin, not as a spiral. The PVC pipe holds its shape. Light, cheap and stiff.',
+  foil: 'Copper tape or copper foil. It goes around the conduit like a skin, not as a spiral. The conduit is a stiff PVC pipe for electrical wires, and it holds the shape. Light, cheap and stiff.',
   tape: 'The tape goes around the coax like a tube, not as a spiral. Foam or spacers keep a space between them. Light, but soft.',
   pipe: 'The strongest, and better above 300 MHz.',
 };
@@ -7295,9 +7303,9 @@ function updateVisibility() {
     ui.sleeveBuildHint.textContent = SLEEVE_BUILD_HINT[build];
     ui.sleeveFillField.hidden = !isTapeSleeve;
     ui.sleeveWallField.hidden = isTapeSleeve;
-    ui.sleeveOuterLabel.textContent = `Outside diameter of the ${isTapeSleeve ? 'tape tube' : isPipeSleeve ? 'copper pipe' : 'PVC pipe'} (mm)`;
-    ui.sleeveOuterHint.textContent = `${isTapeSleeve ? `Measure it over the tape. The space is now ${sleeveSpace(Number(ui.sleeveOuter.value), 0)} mm on each side of the coax.` : isPipeSleeve ? `Common sizes: ${SLEEVE_PIPES.join(', ')} mm.` : 'Common electrical pipe (conduit): 16, 20, 25 and 32 mm. Measure it without the tape.'} A wider sleeve gives a wider low-SWR range.`;
-    ui.sleeveWallLabel.textContent = `Wall thickness of the ${isPipeSleeve ? 'copper pipe' : 'PVC pipe'} (mm)`;
+    ui.sleeveOuterLabel.textContent = `Outside diameter of the ${isTapeSleeve ? 'tape tube' : isPipeSleeve ? 'copper pipe' : 'conduit'} (mm)`;
+    ui.sleeveOuterHint.textContent = `${isTapeSleeve ? `Measure it over the tape. The space is now ${sleeveSpace(Number(ui.sleeveOuter.value), 0)} mm on each side of the coax.` : isPipeSleeve ? `Common sizes: ${SLEEVE_PIPES.join(', ')} mm.` : 'Common sizes: 16, 20, 25 and 32 mm. Measure it without the tape.'} A wider sleeve gives a wider low-SWR range.`;
+    ui.sleeveWallLabel.textContent = `Wall thickness of the ${isPipeSleeve ? 'copper pipe' : 'conduit'} (mm)`;
     ui.sleeveWallHint.textContent = `${isPipeSleeve ? 'How thick the copper is.' : 'How thick the plastic is.'} To find it: measure the outside and the inside diameter, subtract them, then divide by 2. If you do not know it, keep ${SLEEVE_WALL[build]} mm.`;
   }
   if (hasCoax) {
@@ -7391,7 +7399,7 @@ function readCoax(f) {
 
 /** The sleeve of a sleeve dipole. @param {number} f MHz @param {Insulation} jacket of the coax @param {number} topWidth width of the top element, mm @returns {{ok: true, sleeve: Sleeve} | {ok: false, error: string, field: HTMLElement}} */
 function readSleeve(f, jacket, topWidth) {
-  const build = selectedSleeveBuild(), tube = build === 'pipe' ? 'copper pipe' : build === 'tape' ? 'tape tube' : 'PVC pipe';
+  const build = selectedSleeveBuild(), tube = build === 'pipe' ? 'copper pipe' : build === 'tape' ? 'tape tube' : 'conduit';
   const outer = Number(ui.sleeveOuter.value), wall = build === 'tape' ? SLEEVE_WALL.tape : Number(ui.sleeveWall.value), cable = Number(ui.coaxJacket.value);
   for (const [el, v, name] of /** @type {const} */ ([[ui.sleeveOuter, outer, 'an outside diameter of the sleeve'], [ui.sleeveWall, wall, `a wall thickness of the ${tube}`]])) {
     if (!isShown(el)) continue;   // tape has no wall
@@ -7567,6 +7575,7 @@ const WORDS = [
   ['Stub, shorting bar', 'A stub is two parallel conductors, about a quarter wave long. It changes the impedance and does not send a signal. The shorting bar joins the two conductors at one end.'],
   ['Hairpin', 'A conductor bent into a long, narrow U. It connects two sections of a Franklin antenna, so that they work together.'],
   ['Sleeve', 'A metal tube around the coax. It is connected to the braid at one end, and open at the other end. When it is a quarter wave long inside, little current passes its open end.'],
+  ['Conduit', 'A stiff plastic pipe for electrical wires, usually of PVC. On this page it carries copper foil or copper tape.'],
   ['Velocity factor', 'How fast the wave is in a cable, compared with air. 0.66 means 66 % of the speed in air, so a half wave in this cable is 66 % of a half wave in air.'],
   ['Matching stub', 'A piece of coax that is open at one end. A T-connector connects it to the coax. With the correct length and place, it brings the antenna to 50 Ω.'],
   ['R and X', 'The two parts of the impedance. R is the resistance. X is the reactance: it is zero at resonance, and it can be negative.'],
